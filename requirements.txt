@@ -1,0 +1,7 @@
+PySide6>=6.8,<6.13
+SQLAlchemy>=2.0,<2.1
+Alembic>=1.14,<2
+openpyxl>=3.1,<4
+PyInstaller>=6.12,<7
+pytest>=8,<10
+Pillow>=11,<14

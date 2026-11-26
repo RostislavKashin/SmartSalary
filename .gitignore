@@ -1,0 +1,13 @@
+*.csv
+*.xlsx
+*.db*
+*.sqlite*
+*.log*
+backups/
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+build/
+.DS_Store
+.python/
