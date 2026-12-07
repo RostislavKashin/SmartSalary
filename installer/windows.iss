@@ -1,6 +1,6 @@
 
 #define MyAppName "SmartSalary"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Rostislav Kashin"
 #define MyAppExeName "Smart Trainer Payroll.exe"
 
