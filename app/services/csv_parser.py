@@ -31,6 +31,15 @@ def cents(value: Decimal) -> int:
     return int((value * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def parse_attendance(value: str) -> int | None:
+    value = value.strip()
+    if not value:
+        return None
+    if not re.fullmatch(r"[0-9]{1,9}", value):
+        raise ValueError("Введите целое неотрицательное количество участников")
+    return int(value)
+
+
 @dataclass(frozen=True)
 class VisitRow:
     when: datetime
@@ -42,6 +51,7 @@ class VisitRow:
     amount: int | None
     rate: Decimal | None
     original: int
+    attendance: int | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +82,10 @@ def parse(path: Path) -> Report:
         headers = tuple(map(key, row))
         if all(field in headers for field in expected):
             indices = [headers.index(field) for field in expected]
+            attendance_index = next((i for i, header in enumerate(headers) if header in {
+                "участники", "участников", "количество участников", "кол-во участников",
+                "количество посетителей", "количество человек", "присутствовало",
+            }), None)
             break
         preamble.append(clean(" ".join(row)))
     else:
@@ -114,9 +128,12 @@ def parse(path: Path) -> Report:
             client, kind = (parts[0], parts[1]) if personal else ("", clean(description))
             if not kind:
                 raise ValueError("Отсутствует вид тренировки")
+            attendance = None
+            if not personal and attendance_index is not None and attendance_index < len(row):
+                attendance = parse_attendance(row[attendance_index])
             visits.append(VisitRow(when, clean(location), description, client, kind, personal,
                                    cents(source_amount) if source_amount is not None else None,
-                                   source_rate, cents(decimal(original) or Decimal(0))))
+                                   source_rate, cents(decimal(original) or Decimal(0)), attendance))
         except (ValueError, ArithmeticError, IndexError):
             errors.append(reader.line_num)
     return Report(hashlib.sha256(data).hexdigest(), name, role, visits, errors, formed_at)

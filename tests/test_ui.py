@@ -1,7 +1,7 @@
 from time import monotonic, sleep
 
 from PySide6.QtCore import QDate, QSettings
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog
 
 from app.database.store import Store
 from app.database.schema import payroll_periods
@@ -54,9 +54,41 @@ def test_desktop_workflow(tmp_path, monkeypatch):
     assert window.result["status"] == "Требует проверки"
     with store.engine.connect() as connection:
         assert connection.scalar(select(payroll_periods.c.status)) == "Требует проверки"
-    assert [window.history.tabText(i) for i in range(window.history.count())] == ["Excel", "Импорт"]
+    assert [window.history.tabText(i) for i in range(window.history.count())] == ["Выгрузки", "Импорт"]
+    answers = iter(("Общая ведомость", "PDF"))
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (next(answers), True))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    monkeypatch.setattr(window, "confirm", lambda message: False)
+    window.export_dialog()
+    until(lambda: window.thread is None)
+    from PySide6.QtPdf import QPdfDocument
+
+    path, = tmp_path.glob("*.pdf")
+    document = QPdfDocument()
+    assert document.load(str(path)) == QPdfDocument.Error.None_
+    assert "Круговая тренировка" in document.getAllText(0).text()
+    document.close()
     window.check_payroll()
     assert window.grids[4].proxy.rowCount() == 1
+    visits_grid = window.grids[4]
+    window.filters = {}
+    window.render()
+    group_index = next(i for i, row in enumerate(visits_grid.source.rows) if row["kind"] == "Круговая тренировка")
+    group_row = visits_grid.proxy.mapFromSource(visits_grid.source.index(group_index, 0)).row()
+    visits_grid.selectRow(group_row)
+    from app.ui import people
+
+    def enter_attendance(parent, title, labels):
+        fields = dict(labels)
+        assert fields["Участников (пусто — по CSV)"] == ""
+        fields["Участников (пусто — по CSV)"] = "7"
+        return fields
+
+    monkeypatch.setattr(people, "form", enter_attendance)
+    window.edit_visit()
+    until(lambda: window.thread is None)
+    group = next(row for row in window.result["items"] if row["kind"] == "Круговая тренировка")
+    assert (group["attendance"], group["pay"]) == (7, 120000)
     assert not errors
     window.hide()
 

@@ -35,7 +35,7 @@ def restore(store, source, folder):
         if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise ValueError("Резервная копия повреждена")
         revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
-        if revision not in (("0001",), ("0002",)):
+        if revision not in (("0001",), ("0002",), ("0003",)):
             raise ValueError("Версия резервной копии несовместима")
         required = {"trainers", "visits", "payroll_snapshots", "settings"}
         present = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}

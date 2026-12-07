@@ -1,5 +1,6 @@
 *.csv
 *.xlsx
+*.pdf
 *.db*
 *.sqlite*
 *.log*

@@ -10,7 +10,7 @@ from app.database.schema import (
     trainer_rates, trainers, visit_revisions, visits,
 )
 from app.database.store import audit, upsert
-from app.services.csv_parser import cents, clean, decimal, key
+from app.services.csv_parser import cents, clean, decimal, key, parse_attendance
 from app.services.import_service import create_trainer, resolve_review
 from app.services.payroll_service import PERMANENT_CLIENT_RATE_DATE, money
 from app.services.people_service import merge_trainers
@@ -246,19 +246,26 @@ class People:
                 old = revision["payload"]
                 history.addItem(f'{old["when"]} · {money(old["amount"])} ₽ · {money(old["source_pay"])} ₽ · {old["description"]}')
             labels.append(("Предыдущие значения CSV", history))
+        attendance_label = "Участников (пусто — по CSV)"
+        if not item["personal"]:
+            source_attendance = item.get("source_attendance")
+            manual_attendance = item.get("manual_attendance")
+            labels.append(("Участников по CSV", QLabel(str(source_attendance) if source_attendance is not None else "—")))
+            labels.append((attendance_label, str(manual_attendance) if manual_attendance is not None else ""))
         fields = form(self, "Тренировка", [("Исходная расшифровка", QLabel(item["description"])), *labels,
                                            ("Ручное начисление, ₽ (пусто — по правилам)",
                                             money(item["manual_pay"]) if item["manual_pay"] is not None else ""),
                                            ("Комментарий", item["comment"])])
         if fields:
             value = decimal(fields["Ручное начисление, ₽ (пусто — по правилам)"])
+            attendance = parse_attendance(fields.get(attendance_label, ""))
             comment = fields["Комментарий"]
             with self.store.engine.begin() as connection:
                 connection.exec_driver_sql("BEGIN IMMEDIATE")
                 if connection.scalar(select(approved_visits.c.id).where(approved_visits.c.visit_id == item["id"])):
                     raise ValueError("Сначала переоткройте утверждённый период")
                 connection.execute(visits.update().where(visits.c.id == item["id"]).values(
-                    manual_pay=cents(value) if value is not None else None, comment=comment))
+                    manual_pay=cents(value) if value is not None else None, comment=comment, manual_attendance=attendance))
                 audit(connection, "Корректировка занятия", visit=item["id"])
             self.refresh()
 

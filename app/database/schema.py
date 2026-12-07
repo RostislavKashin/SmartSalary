@@ -35,7 +35,8 @@ visits = table("visits", ref("trainer_id", "trainers"), ref("pair_id", "trainer_
                Column("location", String), Column("description", String), Column("kind", String),
                Column("personal", Boolean, nullable=False), Column("amount", Integer),
                Column("source_rate", String), Column("source_pay", Integer, nullable=False),
-               Column("manual_pay", Integer), Column("comment", String))
+               Column("manual_pay", Integer), Column("comment", String),
+               Column("source_attendance", Integer), Column("manual_attendance", Integer))
 payroll_periods = table("payroll_periods", Column("start", Date, nullable=False), Column("end", Date, nullable=False),
                         Column("status", String, nullable=False), UniqueConstraint("start", "end"))
 payroll_snapshots = table("payroll_snapshots", ref("period_id", "payroll_periods"),

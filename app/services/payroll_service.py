@@ -19,6 +19,8 @@ from app.services.csv_parser import cents, key
 PERMANENT_CLIENT_RATE_DATE = date.max
 
 DEFAULT_GROUP_PAY = 100_000  # Копейки
+GROUP_ATTENDANCE_BONUS = 10_000
+REFORMER_PAY_PER_PERSON = 70_000
 
 
 def month_period(year, month, part):
@@ -34,9 +36,26 @@ def percentage_pay(amount, rate):
     return cents(Decimal(amount) * Decimal(rate) / 10000)
 
 
+def group_attendance(visit):
+    manual = visit.get("manual_attendance")
+    return manual if manual is not None else visit.get("source_attendance")
+
+
 def determine(visit, trainer, main, client, config, group, permanent_client=None):
     if visit["manual_pay"] is not None:
         return None, visit["manual_pay"], "Ручная корректировка", False
+    if not visit["personal"]:
+        attendance = group_attendance(visit)
+        kind = key(visit.get("kind") or "")
+        if attendance == 0:
+            return None, 0, "Нет участников", False
+        if "пилатес" in kind and "реформер" in kind:
+            if attendance is None:
+                return None, 0, "Укажите число участников пилатеса на реформере", True
+            return None, attendance * REFORMER_PAY_PER_PERSON, "700 ₽ за участника", False
+        if attendance is not None:
+            extra = max(0, attendance - 5) * GROUP_ATTENDANCE_BONUS
+            return None, DEFAULT_GROUP_PAY + extra, "1 000 ₽ + 100 ₽ за каждого участника сверх пяти", False
     amount = visit["amount"]
     if amount is None and not visit["source_pay"]:
         return None, 0, "Нет стоимости и исходного начисления", True
@@ -48,7 +67,7 @@ def determine(visit, trainer, main, client, config, group, permanent_client=None
             return str(sunday), percentage_pay(amount, sunday), "Воскресная ставка для группы", False
         if group is not None:
             return None, group, "Фиксированная оплата", False
-        return None, DEFAULT_GROUP_PAY, "Фиксированная оплата по умолчанию", False
+        return None, DEFAULT_GROUP_PAY, "Базовая оплата без учёта посещаемости", False
     choices = [(sunday, "Воскресная ставка"), (client, "Ставка клиента")]
     if config.get("client_first"):
         choices.reverse()
@@ -138,7 +157,8 @@ def calculate(connection, start, end, frozen=True):
             groups.get((trainer_id, kind), groups.get((0, kind))), permanent_rate)
         item = dict(row)
         item.update(when=row["when"].isoformat(sep=" ", timespec="minutes"), trainer=staff[trainer_id]["name"],
-                    rate=rate, pay=pay, reason=reason, review=review, sunday=day.weekday() == 6)
+                    rate=rate, pay=pay, reason=reason, review=review, sunday=day.weekday() == 6,
+                    attendance=group_attendance(row) if not row["personal"] else None)
         items.append(item)
         total = totals[trainer_id]
         category = "personal" if row["personal"] else "group"

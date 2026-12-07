@@ -133,7 +133,7 @@ def test_preview_approval_history_and_excel(tmp_path, database):
     assert sheet["J3"].value == 0.35
     assert [sheet[f"E{row}"].value for row in range(3, 7)] == [0.375, 0.375, "Без процента", "На проверке"]
     assert [sheet[f"F{row}"].value for row in range(3, 7)] == [881.25, 881.25, 1000, 0]
-    assert sheet.auto_filter.ref == "A2:M6"
+    assert sheet.auto_filter.ref == "A2:N6"
     assert sheet.cell(sheet.max_row, 1).value == "Итого к выплате"
     assert sheet.cell(sheet.max_row - 4, 6).value == 2762.50
     assert sheet.cell(sheet.max_row, 6).value == 2862.50
@@ -166,6 +166,35 @@ def test_fixed_and_rounding():
     assert determine(visit, trainer, None, None, {}, 45000)[1:] == (0, "Нет стоимости и исходного начисления", True)
     visit["manual_pay"] = 45000
     assert determine(visit, trainer, None, None, {}, 45000)[1] == 45000
+
+
+def test_group_attendance_import_and_pay(tmp_path, database):
+    source = tmp_path / "attendance.csv"
+    source.write_text(
+        HEADER.replace("%;Начислено", "%;Начислено;Количество участников")
+        + "1;10:00 01.11.2026;Студия;Круговая;;;0;5\n"
+          "2;11:00 01.11.2026;Студия;Силовая;;;0;7\n"
+          "3;12:00 01.11.2026;Студия;Пилатес на реформере;;;0;1\n"
+          "4;13:00 01.11.2026;Студия;Пилатес на реформере;;;0;2\n"
+          "5;14:00 01.11.2026;Студия;Пилатес на реформере;500;;500;\n"
+          "6;15:00 01.11.2026;Студия;Сайкл;500;;500;0\n",
+        encoding="utf-8",
+    )
+    summary, _ = import_files(database, [source], resolve)
+    assert summary.visits == 6
+    bounds = month_period(2026, 11, 1)
+    with database.engine.begin() as connection:
+        result = calculate(connection, *bounds)
+        assert [item["pay"] for item in result["items"]] == [100000, 120000, 70000, 140000, 0, 0]
+        assert result["items"][4]["review"]
+        connection.execute(visits.update().where(visits.c.id == result["items"][2]["id"]).values(manual_attendance=3))
+    with database.engine.connect() as connection:
+        result = calculate(connection, *bounds)
+        assert result["items"][2]["pay"] == 210000
+    path, = export(database, result, tmp_path)
+    with path.open("rb") as stream:
+        sheet = load_workbook(stream).active
+        assert sheet["N5"].value == 3
 
 
 def test_backup_round_trip(tmp_path, database):
@@ -235,12 +264,14 @@ def test_restore_backup_from_before_csv_removal(tmp_path, database):
     previous = backup(database, tmp_path / "backups")
     with closing(sqlite3.connect(previous)) as connection, connection:
         connection.execute("ALTER TABLE imported_files DROP COLUMN deleted_at")
+        connection.execute("ALTER TABLE visits DROP COLUMN source_attendance")
+        connection.execute("ALTER TABLE visits DROP COLUMN manual_attendance")
         connection.execute("UPDATE alembic_version SET version_num = '0001'")
     database.set_setting("sunday_rate", "60")
     restore(database, previous, tmp_path / "backups")
     assert database.setting("sunday_rate") == "52"
     with database.engine.connect() as connection:
-        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0002"
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0003"
         connection.exec_driver_sql("SELECT deleted_at FROM imported_files")
 
 

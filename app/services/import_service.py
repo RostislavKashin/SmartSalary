@@ -102,7 +102,8 @@ def import_files(store, paths, resolve, progress=lambda *_: None, cancelled=lamb
                                                 (key(row["description"]), row["amount"]) == (key(visit.description), visit.amount)]
                             match = exact_candidates[0] if len(exact_candidates) == 1 else None
                             source_rate = str(visit.rate.normalize()) if visit.rate is not None else None
-                            if any((row["source_rate"], row["source_pay"]) == (source_rate, visit.original)
+                            if any((row["source_rate"], row["source_pay"], row["source_attendance"]) ==
+                                   (source_rate, visit.original, visit.attendance)
                                    for row in exact_candidates):
                                 pending.duplicates += 1
                                 continue
@@ -117,7 +118,8 @@ def import_files(store, paths, resolve, progress=lambda *_: None, cancelled=lamb
                             values = dict(trainer_id=trainer_id, pair_id=pair_id, file_id=file_id, when=visit.when,
                                           location=visit.location, description=visit.description, kind=visit.kind,
                                           personal=visit.personal, amount=visit.amount, source_rate=source_rate,
-                                          source_pay=visit.original, identity=identity, fingerprint=exact)
+                                          source_pay=visit.original, source_attendance=visit.attendance,
+                                          identity=identity, fingerprint=exact)
                             if candidates:
                                 target = match or (candidates[0] if len(candidates) == 1 else None)
                                 values["when"] = visit.when.isoformat()

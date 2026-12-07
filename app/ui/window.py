@@ -29,7 +29,7 @@ TRAINERS = (("name", "Тренер"), ("role", "Должность"), ("rate", "
 CLIENTS = (("client", "Клиент"), ("trainer", "Тренер"), ("count", "Занятия"), ("last", "Последняя стоимость", "₽"),
            ("revenue", "Выручка", "₽"), ("client_rate", "Ставка клиента", "%"), ("pay", "Начислено", "₽"))
 VISITS = (("day", "Дата"), ("time", "Время"), ("trainer", "Тренер"), ("client", "Клиент"), ("location", "Локация"),
-          ("kind", "Тип"), ("amount", "Стоимость", "₽"), ("source_rate", "Исх. ставка", "%"),
+          ("kind", "Тип"), ("attendance", "Участников"), ("amount", "Стоимость", "₽"), ("source_rate", "Исх. ставка", "%"),
           ("source_pay", "Исх. начисление", "₽"), ("rate", "Ставка", "%"), ("pay", "Начисление", "₽"),
           ("difference", "Разница", "₽"), ("reason", "Основание"), ("state", "Статус"), ("comment", "Комментарий"),
           ("source", "Файл"))
@@ -170,7 +170,7 @@ class Window(QMainWindow, People):
         self.metrics.setObjectName("metrics")
         dash.addWidget(self.metrics)
         self.actions(dash, ("Загрузить отчёты", lambda: self.nav.setCurrentRow(1)), ("Рассчитать", self.payroll),
-                     ("Сформировать Excel", self.export_dialog), ("Тренеры", lambda: self.nav.setCurrentRow(2)))
+                     ("Выгрузить отчёт", self.export_dialog), ("Тренеры", lambda: self.nav.setCurrentRow(2)))
         self.charts = QTabWidget()
         dash.addWidget(self.charts, 1)
         imp = self.stack.widget(1).layout()
@@ -200,7 +200,7 @@ class Window(QMainWindow, People):
                          ("Открыть запись", self.edit_visit))),
             (5, PAYROLL, (("Рассчитать / пересчитать", self.payroll), ("Проверить", self.check_payroll),
                           ("Добавить корректировку", self.add_adjustment),
-                          ("Excel", self.export_dialog), ("Карточка тренера", self.open_trainer))),
+                          ("Выгрузить отчёт", self.export_dialog), ("Карточка тренера", self.open_trainer))),
         )
         for index, columns, buttons in entries:
             layout = self.stack.widget(index).layout()
@@ -227,12 +227,12 @@ class Window(QMainWindow, People):
         history = self.stack.widget(6).layout()
         self.history = QTabWidget()
         history.addWidget(self.history, 1)
-        excel_page, excel_layout = page()
+        exports_page, exports_layout = page()
         self.exports = Grid((("created", "Дата"), ("path", "Файл")))
         self.exports.doubleClicked.connect(lambda _: self.safe(self.open_export))
-        excel_layout.addWidget(self.exports, 1)
-        self.actions(excel_layout, ("Открыть файл", self.open_export))
-        self.history.addTab(excel_page, "Excel")
+        exports_layout.addWidget(self.exports, 1)
+        self.actions(exports_layout, ("Открыть файл", self.open_export))
+        self.history.addTab(exports_page, "Выгрузки")
 
         import_page, import_layout = page()
         self.batches = Grid((("created", "Дата"), ("files", "Файлы"), ("trainers", "Тренеры"),
@@ -562,9 +562,15 @@ class Window(QMainWindow, People):
             "Чтобы включить их, переоткройте период и пересчитайте ведомость. Экспортировать сохранённую ведомость?"
         ):
             return
-        folder = QFileDialog.getExistingDirectory(self, "Папка для Excel")
+        format_label, accepted = QInputDialog.getItem(self, "Экспорт", "Формат", ("Excel", "PDF"), 0, False)
+        if not accepted:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Папка для отчётов")
         if folder:
-            self.task(lambda _: export(self.store, chosen, folder, selected, mode.startswith("Отдельные")), self.export_done)
+            self.task(lambda _: export(
+                self.store, chosen, folder, selected, mode.startswith("Отдельные"),
+                file_format="pdf" if format_label == "PDF" else "xlsx",
+            ), self.export_done)
 
     def export_done(self, paths):
         if paths and self.confirm(f"Сохранено файлов: {len(paths)}. Открыть {'файл' if len(paths) == 1 else 'папку'}?"):

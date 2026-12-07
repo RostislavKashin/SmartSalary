@@ -98,12 +98,13 @@ def workbook(result, selected=None):
             sheet, f'{title} · {s["name"]}',
             ("№", "Дата и время", "Вид тренировки", "Стоимость", "Применённый процент", "Начислено",
              "Основание", "Клиент", "Локация", "Процент в CSV", "Начислено в CSV", "Расшифровка из CSV",
-             "Комментарий"),
+             "Комментарий", "Участников"),
             ((number, datetime.fromisoformat(i["when"]), i["kind"], rubles(i["amount"]),
               percent(i["rate"]) if i["rate"] is not None else ("На проверке" if i["review"] else "Без процента"),
               rubles(i["pay"]), i["reason"], i["client"], i["location"],
               percent(i["source_rate"]) if i["source_rate"] is not None else "—",
-              rubles(i["source_pay"]), i["description"], i["comment"]) for number, i in enumerate(rows, 1)),
+              rubles(i["source_pay"]), i["description"], i["comment"], i.get("attendance"))
+             for number, i in enumerate(rows, 1)),
             amounts=(3, 5, 10), rates=(4, 9), wrap=(2, 6, 11, 12),
         )
         sheet.freeze_panes = "C3"
@@ -142,7 +143,9 @@ def trainer_surname(name):
     return surname or "Тренер"
 
 
-def export(store, result, folder, selected=None, separate=False):
+def export(store, result, folder, selected=None, separate=False, *, file_format="xlsx"):
+    if file_format not in ("xlsx", "pdf"):
+        raise ValueError("Выберите формат Excel или PDF")
     folder = Path(folder)
     start, end = (date.fromisoformat(result[field]) for field in ("start", "end"))
     period_label = f"{start:%Y-%m_%d}-{end:%d}" if (start.year, start.month) == (end.year, end.month) else f"{start}_{end}"
@@ -158,13 +161,18 @@ def export(store, result, folder, selected=None, separate=False):
             labels.append((f"{surname}{suffix}_{base}", {identifier}))
     paths = []
     for base_name, ids in labels:
-        target = folder / f"{base_name}.xlsx"
+        target = folder / f"{base_name}.{file_format}"
         if target.exists():
-            target = folder / f"{base_name}_{uuid4().hex[:8]}.xlsx"
-        with NamedTemporaryFile(dir=folder, suffix=".xlsx", delete=False) as output:
+            target = folder / f"{base_name}_{uuid4().hex[:8]}.{file_format}"
+        with NamedTemporaryFile(dir=folder, suffix=f".{file_format}", delete=False) as output:
             temporary = Path(output.name)
         try:
-            workbook(result, ids).save(temporary)
+            if file_format == "pdf":
+                from app.services.pdf_service import write_pdf
+
+                write_pdf(temporary, result, ids)
+            else:
+                workbook(result, ids).save(temporary)
             os.replace(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)

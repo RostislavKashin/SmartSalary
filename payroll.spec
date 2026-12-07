@@ -8,7 +8,8 @@ icon = root / "app/resources/payroll.png"
 analysis = Analysis(
     [str(root / "main.py")],
     pathex=[str(root)],
-    datas=[(str(root / "migrations"), "migrations"), (str(icon), "app/resources")],
+    datas=[(str(root / "migrations"), "migrations"), (str(icon), "app/resources"),
+           (str(root / "app/resources/fonts"), "app/resources/fonts")],
     hiddenimports=["sqlalchemy.dialects.sqlite.pysqlite", "alembic.ddl.sqlite"],
     excludes=["PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtPdf"],
 )
